@@ -124,10 +124,10 @@ export class Walk {
   this.x=x;this.z=z;this.y=support(x,z);this.yaw=this.az=yaw
   this.steerBase=null;this.orbitDelay=0;this.free=false;this.gesture=null
   this.el=.214;this.speed=0;this.pace=0;this.t=0;this.phase=0;this.distance=0
-  this.bank=0;this.pitch=0;this.lean=0;this.look=0;this.sniff=0
+  this.bank=0;this.pitch=0;this.lean=0;this.bend=this.turning=0;this.look=0;this.sniff=0
   this.jump=0;this.lift=0;this.vy=0;this.buffer=0;this.boom=1;this.camY=this.y
   this.tilt=0;this.stepAt=surface;this.idle=0;this.heldJump=false
-  this.action=null;this.actionTime=0;this.peePose=this.restPose=this.rubPose=this.rubSide=this.rubStep=this.shake=this.gaze=this.lick=0;this.gazeSide=1;this.shakeTime=null;this.habitAt=9
+  this.action=null;this.actionTime=0;this.peePose=this.restPose=this.rubPose=this.rubSide=this.rubStep=this.shake=this.gaze=this.lick=0;this.gazeSide=1;this.shakeTime=null;this.life=null;this.still=this.sit=this.scratch=this.stretch=this.wonder=0
  }
  update(dt,inpt={}){
   const t=clamp(dt,0,.115)
@@ -135,6 +135,7 @@ export class Walk {
   this.el=clamp(this.el+(inpt.tilt||0),-.039,.909)
   if(inpt.zoom)this.zoomTo=clamp(this.zoomTo*inpt.zoom,ZOOM[0],ZOOM[1])
   this.zoom=damp(this.zoom,this.zoomTo,13,t)
+  if(inpt.auto)this.free=true // she walks by herself: the view stays as it is
   // Freeze the steering frame for one continuous gesture. Camera lag and
   // automatic yaw must never be integrated back into the requested heading.
   const manual=inpt.orbiting||inpt.turn||inpt.spin||inpt.tilt
@@ -161,7 +162,7 @@ export class Walk {
   this.yaw=delta(this.yaw+yawRate*dt)
   // The view that the player chose stays while she stands. It goes back behind her once she walks.
   if(this.orbitDelay>0)this.orbitDelay=Math.max(0,this.orbitDelay-dt)
-  else if(!this.free||moving){
+  else if(!this.free||moving&&!input.auto){
    this.free=false
    const gap=delta(this.yaw-this.az)
    const step=clamp(gap*(1-Math.exp(-5.1*dt)),-4.2*dt,4.2*dt)
@@ -181,13 +182,17 @@ export class Walk {
   this.distance+=actual*dt
   this.speed=damp(this.speed,actual,22,dt)
   if(this.speed<.0005)this.speed=0
-  this.phase=(this.phase+actual*dt/gait(this.speed).length)%1
+  const steps=Math.max(this.speed,.085*this.turning)
+  this.phase=(this.phase+Math.max(actual,.085*this.turning)*dt/gait(steps).length)%1
   const h=support(this.x,this.z)
   const axis=(dx,dz)=>Math.atan((support(this.x-dx*.153,this.z-dz*.153)-support(this.x+dx*.153,this.z+dz*.153))/.306)
   this.pitch=damp(this.pitch,clamp(axis(d,e),-.47,.47),27,dt)
   this.bank=damp(this.bank,clamp(-axis(e,-d),-.29,.29),25,dt)
   this.lean=damp(this.lean,clamp(yawRate*this.speed*.051,-.67,.67),12,dt)
-  this.look=damp(this.look,clamp(error*.42,-.57,.57)+ease(1.3,1.9,this.idle)*.294*sin(this.t*1.72)*(1-(this.gaze||0))+.92*(this.gaze||0)*(this.gazeSide||1),12,dt)
+  // the spine follows every turn; a slow turn on the spot is stepped, not slid
+  this.bend=damp(this.bend,clamp(clamp(yawRate*.085,-.5,.5)+(this.curl||0),-1.1,1.1),6,dt)
+  this.turning=damp(this.turning,Math.abs(yawRate),14,dt)
+  this.look=damp(this.look,clamp(error*.42,-.57,.57)+ease(1.3,1.9,this.idle)*.294*sin(this.t*1.72)*(1-(this.gaze||0))+.92*(this.gaze||0)*(this.gazeSide||1)+(this.wonder||0)*(1-(this.gaze||0)),12,dt)
   this.tilt=damp(this.tilt,ease(2,2.4,this.idle)*.086*sin(this.t*2.08),6,dt)
   this.sniff=damp(this.sniff,input.sniff&&this.speed<.65?1:0,11,dt)
   if(this.buffer>0&&this.lift<=0&&!onSteps){this.vy=2.375;this.buffer=0}

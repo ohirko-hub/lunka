@@ -1,14 +1,15 @@
 import {resolve,surface} from './control.mjs'
 import {delta,damp} from './math.mjs'
+import {live} from './life.mjs'
 export function startAction(p,type){
  if(p.lift>.03)return false
  p.fetching=p.ball=null
- p.action=p.action===type?null:type
+ p.action=p.action===type?null:type;p.life=null;p.still=0
  p.actionTime=0
  return true
 }
 export function toss(p){
- p.action=null
+ p.action=p.life=null
  const x=p.x,z=p.z,a=p.yaw,dx=Math.sin(a),dz=Math.cos(a)
  let d=0,prev={x,z}
  for(let i=1;i<=64;i++){
@@ -27,7 +28,7 @@ export function toss(p){
 // rump up, then the other one, gets up and shakes.
 function habits(p,dt,input){
  const rub=p.action==='rub',u=p.actionTime||0
- p.rubPose=damp(p.rubPose||0,rub?1:0,rub?6.5:8,dt)
+ p.rubPose=damp(p.rubPose||0,rub?1:.9*(p.stretch||0),rub?6.5:p.stretch?4:8,dt)
  const side=!rub?0:u<.35?0:u<3.1?1:-1
  p.rubSide=damp(p.rubSide||0,side*(.86+.14*Math.sin(u*7.5)),rub?7:9,dt)
  p.rubStep=damp(p.rubStep||0,rub?Math.sin(u*2.6):0,8,dt)
@@ -38,9 +39,6 @@ function habits(p,dt,input){
  if(look&&p.gaze<.02){const d=delta(p.az+Math.PI-p.yaw);p.gazeSide=Math.abs(d)>3?(Math.sin(p.t*7)>0?1:-1):Math.sign(d)||1}
  p.gaze=damp(p.gaze||0,look?1:0,look?4.5:6,dt)
  p.lick=i>3&&i<3.62?Math.sin(Math.PI*(i-3)/.62):0
- // left alone for a while she finds something to do
- if(p.action||p.fetching||p.idle<1){p.habitAt=9;return}
- if(p.idle>p.habitAt){p.habit=((p.habit||0)+1)%3;p.habitAt=p.idle+9;if(p.habit===1)startAction(p,'rub');else p.shakeTime=0}
 }
 // What Lunka does with a ball on her owner's films: sniffs it, pats it with a front paw, then pushes it with a tilted head.
 function play(p,f,dt,dist,input,t){
@@ -55,6 +53,7 @@ function play(p,f,dt,dist,input,t){
  return p.update(dt,{...input,forward:go*Math.cos(angle),right:go*Math.sin(angle),sniff:true})
 }
 export function stepGame(p,dt,input){
+ input=live(p,dt,input)
  if(input.forward||input.right||input.jump)p.action=null
  if(p.action==='pee'){
    p.actionTime=(p.actionTime||0)+dt

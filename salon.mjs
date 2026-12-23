@@ -116,6 +116,6 @@ export function groom(look){
  const hat=heads.find(o=>o.id===look.h),covered=!!look.h&&!hat?.show,suit=bodies.find(o=>o.id===look.b),kerchief=suit&&(suit.s===0||suit.s===10||suit.s===12)
  const [brow,lip,ears,tail,skirt]=h.c,m=Math.sqrt(s)
  return {fur:[short(a),short(b),short(c),cap(d*m,3.2),cap(e*m,2.3),cap(f*look.ear,1.8),cap(g*look.tail,1.8),h.puff||0],
-  card:[covered?Math.min(1,brow*m)/GROWN[0]:brow*m/GROWN[0],lip*m/GROWN[1],ears*look.ear/GROWN[2],tail*look.tail/GROWN[3],kerchief?skirt*cap(.45+.55*s,1):0,covered?0:cap(.35+.65*s,1.0)].map(v=>cap(v,1)),
+  card:[covered?Math.min(.5,brow*m)/GROWN[0]:brow*m/GROWN[0],lip*m/GROWN[1],ears*look.ear/GROWN[2],tail*look.tail/GROWN[3],kerchief?skirt*cap(.45+.55*s,1):0,covered?0:cap(.35+.65*s,1.0)].map(v=>cap(v,1)),
   parts:[h.add,h.skirt&&kerchief&&'dluga'].filter(p=>p&&!(covered&&p!=='dluga')),tie:h.tie&&!(covered&&h.tie!=='warkocze')?h.tie:''}
 }

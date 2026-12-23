@@ -2,6 +2,7 @@ import {toss,stepGame,startAction} from './fetch.mjs'
 import {sceneData} from './assets.mjs'
 import {Controller} from './input.mjs'
 import {Walk,ZOOM} from './control.mjs'
+import {lifeLabel} from './life.mjs'
 import {setRig} from './motion.mjs'
 import {camera,project,clamp} from './math.mjs'
 import {software} from './soft.mjs'
@@ -26,7 +27,9 @@ const say=(text,ms=2600)=>{note=text;noteUntil=performance.now()+ms}
 const phone=matchMedia('(pointer:coarse)').matches||/iPhone|iPad|Android/.test(navigator.userAgent),mark={get:k=>{try{return +localStorage.getItem(k)||0}catch{return 0}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}}
 let lean=phone?1:0
 if(query.has('lean'))lean=Math.min(3,+query.get('lean')||0)
-else{lean=Math.min(2,Math.max(lean,mark.get('luna-lekko')));if(mark.get('luna-start')){lean=Math.min(2,lean+1);mark.set('luna-lekko',lean)}}
+else{lean=Math.min(2,Math.max(lean,mark.get('luna-lekko')));if(mark.get('luna-start')){lean=Math.min(2,lean+1);mark.set('luna-lekko',lean);mark.set('luna-proby',mark.get('luna-proby')+1);mark.set('luna-dobre',0)}
+ // a start cut short by hand looks the same as a crash, so after two good starts the better picture gets one more chance
+ else if(lean===2&&mark.get('luna-dobre')>=2&&mark.get('luna-proby')<2){lean=phone?1:0;mark.set('luna-lekko',lean)}}
 mark.set('luna-start',1);let settled=0,drawn=0,firstFrame
 addEventListener('pagehide',()=>mark.set('luna-start',0));document.addEventListener('visibilitychange',()=>{if(document.hidden)mark.set('luna-start',0)})
 if(lean&&quality!=='flow'&&!settled){quality='flow';selector.value=quality}
@@ -171,11 +174,11 @@ try{
   }
   const cam=playing?p.camera(a,dt):closet?salon.view(p,el.clientWidth,el.clientHeight,dt):a<.86?camera([.713,.375,7.645],[.593,1.13,0],a,1.185):camera([.414,.337,7.438],[-.432,.667,0],a,.934)
   // skip > 1 is only for automatic tests on machines without a graphics card
-  if(++count%skip===0)try{draw(cam,p);if(closet)salon.taken(cv);if(++drawn>20&&!settled&&now-firstFrame>5000){settled=1;mark.set('luna-start',0)}firstFrame??=now}catch(e){recover(e);return}
+  if(++count%skip===0)try{draw(cam,p);if(closet)salon.taken(cv);if(++drawn>20&&!settled&&now-firstFrame>5000){settled=1;mark.set('luna-start',0);mark.set('luna-dobre',mark.get('luna-dobre')+1)}firstFrame??=now}catch(e){recover(e);return}
   if(playing){
    if(xmas&&hard&&!hoho){const m=props.find(q=>q.name==='mikolaj');if(Math.hypot(m.x-p.x,m.z-p.z)<2.1){hoho=true;say('Ho, ho, ho! Mikołaj macha do Lunki',3800)}}
    $('rub').setAttribute('aria-pressed',p.action==='rub');drawPee(cam);peeBtn.setAttribute('aria-pressed',p.action==='pee');restBtn.setAttribute('aria-pressed',p.action==='rest');restBtn.textContent=p.action==='rest'?'Wstań':'Połóż się'
-   out.textContent=now<noteUntil?note:p.action==='pee'?'Lunka robi siku':p.action==='rub'?'Lunka wyciera pyszczek':p.action==='rest'?'Lunka odpoczywa':'Lunka  ·  '+p.distance.toFixed(1).replace('.',',')+' m'
+   out.textContent=now<noteUntil?note:p.action==='pee'?'Lunka robi siku':p.action==='rub'?'Lunka wyciera pyszczek':p.action==='rest'?'Lunka odpoczywa':lifeLabel(p)?lifeLabel(p):'Lunka  ·  '+p.distance.toFixed(1).replace('.',',')+' m'
   }
  }
  requestAnimationFrame(tick)
