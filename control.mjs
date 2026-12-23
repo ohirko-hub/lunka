@@ -1,10 +1,17 @@
 import {PI,clamp,sin,cos,mix,delta,damp,atan,ease,camera,forward,add,sub,scale} from './math.mjs'
 import {gait,animate} from './motion.mjs'
+import {GROUND,ROOMS} from './route.mjs'
 
 // Measurements match the nosings and curbs in studio/block.py and yard.py.
 const tread=.316,rise=.147,landing=7*rise,edge=2.21+tread*6
 const stairs=(x,z)=>z>=.10&&z<=1.55&&x>=-1.773&&x<=edge+.014
+// The CPU fallback has only the courtyard of version 9.
+let walk=true
+export function setWorld(whole){walk=whole}
 export function surface(x,z){
+ if(walk&&z>25.4){
+  for(const g of GROUND)if(x>=g[0]&&x<=g[1]&&z>=g[2]&&z<=g[3])return g[4]
+ }
  if(stairs(x,z)){
   if(x<=2.21)return z<.453&&Math.abs(x)<.51?1.046:landing
   return rise*clamp(Math.ceil((edge+.016-x)/tread),1,6)
@@ -52,8 +59,14 @@ function push(B,p,r){
  p.z+=B.c*z-B.s*x
 }
 function boundaries(p){
- p.x=clamp(p.x,-14.655,p.z>7.23?12.226:16.867)
- p.z=clamp(p.z,.241,33.76)
+ if(!walk){p.x=clamp(p.x,-14.655,p.z>7.23?12.226:16.867);p.z=clamp(p.z,.241,33.76);return}
+ let near=1e9,x=p.x,z=p.z
+ for(const r of ROOMS){
+  const a=clamp(p.x,r[0],r[1]),b=clamp(p.z,r[2],r[3]),d=(a-p.x)**2+(b-p.z)**2
+  if(d===0)return
+  if(d<near){near=d;x=a;z=b}
+ }
+ p.x=x;p.z=z
 }
 export function resolve(boxes,p,last){
  const h=surface(last.x,last.z)
@@ -87,7 +100,7 @@ export function arm(boxes,a,b){
  let t=1,dy=b[1]-a[1]
  const reach=Math.hypot(b[0]-a[0],b[2]-a[2])+.2,steps=Math.max(20,Math.ceil(reach*12))
  for(const B of boxes){
-  if(B.top<Math.min(a[1],b[1])-.05||B.lo>Math.max(a[1],b[1])+.05)continue
+  if(B.type==='mesh'||B.top<Math.min(a[1],b[1])-.05||B.lo>Math.max(a[1],b[1])+.05)continue
   if(Math.abs(B.x-a[0])>B.rad+reach||Math.abs(B.z-a[2])>B.rad+reach)continue
   const p=offset(B,a[0],a[2]),q=offset(B,b[0],b[2])
   let lo=0,hi=t

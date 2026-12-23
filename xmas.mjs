@@ -22,27 +22,33 @@ export function christmas({T,G,mat,add,scene,U,yard,groups,bake,maxS,library}){
  const blend={transparent:true,depthWrite:false};let flakeM,printM,at=0;const N=72,foot=new Float32Array(N*4),turn=new Float32Array(N),was=[0,0,0,0]
  for(const g of [flakes,prints]){g.setAttribute('position',square);g.setIndex([0,1,2,0,2,3]);g.boundingSphere=new T.Sphere(new T.Vector3(),1e4)}
  {const s=new Float32Array(1100*4);let q=33;for(let i=0;i<s.length;i++)s[i]=(q=q*16807%2147483647)/2147483647;flakes.setAttribute('seed',new T.InstancedBufferAttribute(s,4));prints.setAttribute('seed',new T.InstancedBufferAttribute(foot,4));prints.setAttribute('turn',new T.InstancedBufferAttribute(turn,1))}
+ // day, blue Christmas dusk or lamp-lit evening
+ function tones(){
+  const dusk=winter&&!U.uNight.value,night=U.uNight.value
+  U.uTone.value.set(...(dusk?[.34,.42,.64]:[1,1,1]));U.sunCol.value.set(...(dusk?[.050,.062,.095]:[.62,.585,.53]));U.uExpo.value=night?1.62:dusk?1.30:1
+  const low=night?.10:.34
+  for(const p of placed){const t=U.uTone.value,g=sample(yard,p.x,p.z),k=[Math.max(g[0],low)*t.x,Math.max(g[1],low)*t.y,Math.max(g[2],low)*t.z];p.own.uGi.value.set(...k,night?0:g[3]);p.own.uGiC.value.set(...k)}
+ }
  async function season(on){
   winter=on
   if(on&&!placed.length){
    const l=await library('winter');if(placed.length)return
    for(const p of props){
-    const y=p.top?surface(p.x,p.z):0,g=sample(yard.probes,p.x,p.z),b=new Float32Array(312);for(let i=0;i<26;i++)b.set([1,0,0,0,0,1,0,0,0,0,1,0],i*12)
+    const y=p.top?surface(p.x,p.z):0,g=null,b=new Float32Array(312);for(let i=0;i<26;i++)b.set([1,0,0,0,0,1,0,0,0,0,1,0],i*12)
     const own={uShells:{value:1},uOwn:{value:0},uPlace:{value:new T.Vector4(p.x,y,p.z,p.yaw)},uTint:{value:new T.Vector3(1,1,1)},uBones:{value:b},uWind:{value:new T.Vector3()},uGi:{value:new T.Vector4()},uGiC:{value:new T.Vector3()}}
-    const m=add(l[p.name],mat(G.wearVert,G.wearFrag,own,{alphaToCoverage:maxS>1}),4);m.frustumCulled=false;placed.push({...p,m,own,g,b,face:p.yaw})
+    const m=add(l[p.name],mat(G.wearVert,G.wearFrag,own,{alphaToCoverage:maxS>1}),4);m.frustumCulled=false;placed.push({...p,m,own,b,face:p.yaw})
    }
    flakeM=add(flakes,mat(G.flakeVert,G.flakeFrag,{},blend),990);printM=add(prints,mat(G.printVert,G.printFrag,{},blend),950)
   }
   if(winter!==on)return
   for(const q of [...placed.map(p=>p.m),flakeM,printM])if(q)q.visible=on
   for(const g of groups)g.off=on&&hidden.has(g.userData.id)
-  U.uSnow.value=on?1:0;U.uTone.value.set(...(on?[.34,.42,.64]:[1,1,1]));U.sunCol.value.set(...(on?[.050,.062,.095]:[.62,.585,.53]));U.uExpo.value=on?1.30:1
+  U.uSnow.value=on?1:0;tones()
   lamps.forEach((l,i)=>{U.uLamp.value[i].set(...l.slice(0,4));U.uLampC.value[i].set(l[4],l[5],l[6])})
   props.filter(p=>p.blob).forEach((p,i)=>U.uBlob.value[i].set(p.x,p.z,...p.blob))
-  for(const p of placed){const t=U.uTone.value,g=p.g,k=[Math.max(g[0],.34)*t.x,Math.max(g[1],.34)*t.y,Math.max(g[2],.34)*t.z];p.own.uGi.value.set(...k,g[3]);p.own.uGiC.value.set(...k)}
   foot.fill(0);prints.attributes.seed.needsUpdate=true;await bake()
  }
- return {season,get winter(){return winter},
+ return {season,tones,get winter(){return winter},
   frame(p,ps){
    if(!U.uSnow.value)return
    const t=p.t||0
@@ -61,7 +67,7 @@ export function christmas({T,G,mat,add,scene,U,yard,groups,bake,maxS,library}){
   },
   eye(E,q,cam){
    if(!U.uSnow.value)return
-   const m=cam.matrixWorld.elements;U.uRight.value.set(m[0],m[1],m[2]);U.uUp.value.set(m[4],m[5],m[6]);flakes.instanceCount=q<12?260:q<17?520:1000;prints.instanceCount=N
+   flakes.instanceCount=q<12?260:q<17?520:1000;prints.instanceCount=N
    for(const o of placed){const d=Math.hypot(o.x-E[0],o.z-E[2]),k=!o.m.geometry.fuzzy?1:Math.max(3,Math.round(o.pile*(q<12?.5:q<17?.75:1)*(d>9?.4:d>4.5?.7:1)));o.m.renderOrder=2+d;o.count=k}
   },
   before(k){for(const o of placed){const c=o.m.geometry.fuzzy?Math.max(1,Math.min(o.count||3,k)):1;o.own.uShells.value=o.m.geometry.instanceCount=c}if(flakeM)flakeM.visible=printM.visible=!!U.uSnow.value&&k>3}

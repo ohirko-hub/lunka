@@ -1,24 +1,26 @@
 import {clamp,mix} from './math.mjs'
-export function yardData(buffer,level){
+// origin, step and size of the grid that lights the dog
+const grid=level=>level.probe||[-19,-2,.2,181,186]
+export function yardData(buffer,level,planar=false){
  const [nv,ni,sz,nl]=new Uint32Array(buffer,0,4)
- if(sz!==level.atlas || nl!==181*186 || 16+32*nv+4*ni+nl*4!==buffer.byteLength)throw Error('Niekompletne dane podwórka')
- const packed=new Uint32Array(buffer,16,nv*8),vertices=new Uint32Array(nv*8)
- for(let field=0;field<8;field++)for(let i=0;i<nv;i++)vertices[8*i+field]=packed[field*nv+i]
+ if(sz!==level.atlas || nl!==grid(level)[3]*grid(level)[4] || 16+32*nv+4*ni+nl*4!==buffer.byteLength)throw Error('Niekompletne dane podwórka')
+ const packed=new Uint32Array(buffer,16,nv*8),vertices=planar?null:new Uint32Array(nv*8)
+ if(!planar)for(let field=0;field<8;field++)for(let i=0;i<nv;i++)vertices[8*i+field]=packed[field*nv+i]
  const indices=new Uint32Array(buffer,16+nv*32,ni)
  for(let i=1;i<ni;i++)indices[i]+=indices[i-1]
- const probes=new Uint8Array(buffer,16+nv*32+4*ni,nl*4)
- return {vertices,indices,probes,level}
+ const probes=new Uint8Array(buffer,16+nv*32+4*ni,nl*4).slice()   // a copy: a view would keep the whole file in memory
+ return {vertices,packed:planar?packed:null,indices,probes,level}
 }
 export function dogData(buffer){
  const [nv,ni,sv,si]=new Uint32Array(buffer,0,4)
  if(16+24*nv+4*ni!==buffer.byteLength)throw Error('Brakuje danych modelu Luny')
  return {nv,ni,sv,si,vertices:new Uint8Array(buffer,16,nv*24),indices:new Uint32Array(buffer,16+nv*24,ni)}
 }
-export function sample(probes,x,z){
- const a=clamp((x+19)*5,0,179.999),b=clamp((z+2)*5,0,184.999)
- const u=Math.floor(a),v=Math.floor(b),k=4*(u+181*v)
+export function sample({probes,level},x,z){
+ const [X,Z,step,W,H]=grid(level),a=clamp((x-X)/step,0,W-1.001),b=clamp((z-Z)/step,0,H-1.001)
+ const u=Math.floor(a),v=Math.floor(b),k=4*(u+W*v),n=4*W
  return [0,1,2,3].map(i=>{
-  let p=k+i,d=mix(mix(probes[p],probes[p+4],a-u),mix(probes[p+724],probes[p+728],a-u),b-v)/255
+  let p=k+i,d=mix(mix(probes[p],probes[p+4],a-u),mix(probes[p+n],probes[p+n+4],a-u),b-v)/255
   return i===3?d:d*d*2
  })
 }
@@ -61,13 +63,18 @@ export async function gunzip(bytes){
  if(!globalThis.DecompressionStream)throw Error('Potrzebna jest aktualna wersja Safari lub Chrome.')
  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
+// Evening light for the same geometry: vertices, dog probes, cars.
+export async function eveningData(){
+ const buf=await gunzip(await raw('noc.bin')),h=new Uint32Array(buf,0,3);let at=12
+ return [...h].map(n=>{const a=new Uint8Array(buf,at,n*4),o=new Uint8Array(n*4);for(let i=0;i<n;i++)for(let k=0;k<4;k++)o[4*i+k]=a[k*n+i];at+=n*4;return o})
+}
 const unpack=async name=>gunzip(await raw(name+'.bin'))
 export async function sceneData(status,fallback=false){
  legacy=fallback
  const jobs=[request('level.json').then(r=>r.json()),unpack('yard')]
  if(fallback)jobs.push(unpack('luna'))
  const [level,world,pet]=await Promise.all(jobs.map(p=>p.then(r=>{status();return r})))
- return {yard:yardData(world,level),dog:pet&&dogData(pet)}
+ return {yard:yardData(world,level,!fallback),dog:pet&&dogData(pet)}
 }
 export async function pixels(name,w,h){
  const blob=await (await request(name+'.webp')).blob()

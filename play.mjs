@@ -1,7 +1,8 @@
 import {toss,stepGame,startAction} from './fetch.mjs'
 import {sceneData} from './assets.mjs'
 import {Controller} from './input.mjs'
-import {Walk,ZOOM} from './control.mjs'
+import {Walk,ZOOM,setWorld} from './control.mjs'
+import {PLACES} from './route.mjs'
 import {lifeLabel} from './life.mjs'
 import {setRig} from './motion.mjs'
 import {camera,project,clamp} from './math.mjs'
@@ -12,8 +13,10 @@ import {props,winterBoxes} from './xmas.mjs'
 import {plain,tidy,fromOldOutfit} from './salon.mjs'
 import {creator} from './creator.mjs'
 const $=id=>document.getElementById(id),el=$('stage'),out=$('readout'),s=$('start'),selector=$('quality'),query=new URLSearchParams(location.search)
-let cv=$('screen3'),n=0,steps=27,playing=false,testing=false,hard=false,skip=1,count=0,draw,p,note='',noteUntil=0
-let quality='flow',xmas=false,look=plain(),closet=false,baseBoxes=[]
+let cv=$('screen3'),n=0,steps=28,playing=false,testing=false,hard=false,skip=1,count=0,draw,p,note='',noteUntil=0
+let quality='flow',xmas=false,night=true,look=plain(),closet=false,baseBoxes=[]
+try{night=localStorage.getItem('luna-pora')!=='dzien'}catch{}
+if(query.has('pora'))night=query.get('pora')!=='dzien'
 try{xmas=localStorage.getItem('luna-swieta')==='1';const o=localStorage.getItem('luna-wyglad'),v11=localStorage.getItem('luna-stroj');look=o?tidy(JSON.parse(o)):v11?fromOldOutfit(+v11):look}catch{}
 try{const saved=localStorage.getItem('luna-quality');if(Object.hasOwn(qualityMotion,saved))quality=saved}catch{}
 selector.value=quality
@@ -22,6 +25,7 @@ const fail=e=>{
  el.classList.remove('walk');s.disabled=false;s.textContent='Spróbuj jeszcze raz';s.onclick=()=>location.reload()
  document.querySelectorAll('section p').forEach(tag=>tag.textContent='Nie udało się uruchomić gry. '+String(e?.message||e).slice(0,135))
 }
+const place=p=>{const q=PLACES.find(([,a,b,c,d])=>p.x>=a&&p.x<=b&&p.z>=c&&p.z<=d);return q?q[0][0].toUpperCase()+q[0].slice(1):'Lunka'}
 const say=(text,ms=2600)=>{note=text;noteUntil=performance.now()+ms}
 // Phones start light. If the page or the whole app closed while the game was starting, the mark left here makes the next start lighter still.
 const phone=matchMedia('(pointer:coarse)').matches||/iPhone|iPad|Android/.test(navigator.userAgent),mark={get:k=>{try{return +localStorage.getItem(k)||0}catch{return 0}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}}
@@ -51,12 +55,12 @@ async function boot(){
  if(query.get('gl')!=='off'&&lean<3)try{
   const {supported,hardware}=await import('./gl.mjs')
   if(supported()){
-   n=0;hard=true;setRig('v10');const data=await sceneData(status);resize()
-   const d=await hardware(cv,data,status,lean);d.quality=quality
+   n=0;hard=true;setWorld(true);setRig('v10');const data=await sceneData(status);resize()
+   const d=await hardware(cv,data,status,lean,night);d.quality=quality
    return {draw:d,level:data.yard.level}
   }
  }catch(e){console.warn('WebGL2:',e)}
- n=0;steps=17;hard=false;freshCanvas();setRig('v9');resize()
+ n=0;steps=17;hard=false;freshCanvas();setWorld(false);setRig('v9');resize()
  const data=await sceneData(status,true)
  return {draw:await software(cv,data,status),level:data.yard.level}
 }
@@ -66,7 +70,7 @@ async function dress(){await draw?.wear?.(look)}
 async function season(){
  if(draw?.season)await draw.season(xmas);const on=xmas&&hard
  p.boxes=on?[...baseBoxes,...winterBoxes()]:baseBoxes
- el.classList.toggle('xmas',on);$('xmas').setAttribute('aria-pressed',on);$('kicker').textContent=on?'Świąteczny spacer':'Wirtualny spacer'
+ el.classList.toggle('xmas',on);$('pora').textContent=night&&hard?'Dzień':'Noc';$('xmas').setAttribute('aria-pressed',on);$('kicker').textContent=on?'Świąteczny spacer':night&&hard?'Wieczorny spacer':'Wirtualny spacer'
 }
 const keep=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}
 let toastTimer
@@ -121,6 +125,12 @@ try{
   await new Promise(r=>setTimeout(r,40))
   try{await season();keep('luna-swieta',xmas?1:0)}catch(e){console.warn(e);xmas=false;await season();toast('Nie udało się wczytać świąt. Sprawdź połączenie i spróbuj jeszcze raz.')}
   b.textContent='Święta';busy=false;last=performance.now()
+ }
+ $('pora').onclick=async()=>{
+  const b=$('pora');b.blur();if(testing||busy)return;if(!hard)return toast('Wieczorny spacer wymaga karty graficznej z WebGL2, a ta przeglądarka jej nie udostępnia.')
+  busy=true;b.textContent=night?'Świta…':'Zapada noc…';night=!night;await new Promise(r=>setTimeout(r,40))
+  try{await draw.evening(night);keep('luna-pora',night?'noc':'dzien')}catch(e){console.warn(e);night=!night;toast('Nie udało się zmienić pory dnia. Sprawdź połączenie i spróbuj jeszcze raz.')}
+  await season();busy=false;last=performance.now()
  }
  for(const k of ['pointerdown','pointermove','pointerup','pointercancel'])el.addEventListener(k,e=>{if(closet&&(k!=='pointerdown'||!e.target.closest('button,#salon'))){const [x,y]=lunaLayout.at(e);salon.pointer({type:e.type,pointerId:e.pointerId,clientX:x,clientY:y});if(k==='pointerdown')el.setPointerCapture(e.pointerId)}})
  el.addEventListener('wheel',e=>{if(closet&&!e.target.closest('#salon'))salon.wheel(e.deltaY)},{passive:true})
@@ -178,7 +188,7 @@ try{
   if(playing){
    if(xmas&&hard&&!hoho){const m=props.find(q=>q.name==='mikolaj');if(Math.hypot(m.x-p.x,m.z-p.z)<2.1){hoho=true;say('Ho, ho, ho! Mikołaj macha do Lunki',3800)}}
    $('rub').setAttribute('aria-pressed',p.action==='rub');drawPee(cam);peeBtn.setAttribute('aria-pressed',p.action==='pee');restBtn.setAttribute('aria-pressed',p.action==='rest');restBtn.textContent=p.action==='rest'?'Wstań':'Połóż się'
-   out.textContent=now<noteUntil?note:p.action==='pee'?'Lunka robi siku':p.action==='rub'?'Lunka wyciera pyszczek':p.action==='rest'?'Lunka odpoczywa':lifeLabel(p)?lifeLabel(p):'Lunka  ·  '+p.distance.toFixed(1).replace('.',',')+' m'
+   out.textContent=now<noteUntil?note:p.action==='pee'?'Lunka robi siku':p.action==='rub'?'Lunka wyciera pyszczek':p.action==='rest'?'Lunka odpoczywa':lifeLabel(p)?lifeLabel(p):(hard?place(p):'Lunka')+'  ·  '+p.distance.toFixed(1).replace('.',',')+' m'
   }
  }
  requestAnimationFrame(tick)

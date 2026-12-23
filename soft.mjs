@@ -37,7 +37,7 @@ export async function software(canvas,{yard,dog},status,tex=pixels,code=null){
   if(w*h>8400000)throw Error('Za duży ekran')
   if(reserve(w*h)){frame=null;lastW=lastH=0;lastX=NaN}
   if(w!==lastOutputW||h!==lastOutputH){lastOutputW=w;lastOutputH=h;lastW=lastH=0}
-  const gi=sample(yard.probes,p.x,p.z)
+  const gi=sample(yard,p.x,p.z)
   params.set(cam.vp);params.set([p.x,p.y,p.z,gi[3],gi[1]],16)
   params.set(pose.bones,32);params.set(cam.eye,344);params.set(cam.basis,347)
   const moving=p.speed>.14||Math.abs(p.lean)>.05
